@@ -184,23 +184,43 @@ pub fn icon_button(
     fill: Color32,
     fg: Color32,
 ) -> egui::Response {
-    let font = egui::FontId::proportional(13.0);
+    icon_button_sized(ui, kind, text, fill, fg, 34.0, 13.0, Vec2::new(13.0, 7.0), 6.0)
+}
+
+pub fn compact_icon_button(
+    ui: &mut egui::Ui,
+    kind: IconKind,
+    text: &str,
+    fill: Color32,
+    fg: Color32,
+) -> egui::Response {
+    icon_button_sized(ui, kind, text, fill, fg, 24.0, 12.0, Vec2::new(9.0, 4.0), 6.0)
+}
+
+fn icon_button_sized(
+    ui: &mut egui::Ui,
+    kind: IconKind,
+    text: &str,
+    fill: Color32,
+    fg: Color32,
+    height: f32,
+    font_size: f32,
+    pad: Vec2,
+    radius: f32,
+) -> egui::Response {
+    let font = egui::FontId::proportional(font_size);
     let galley = ui.painter().layout_no_wrap(text.to_string(), font, fg);
-    let icon_sz = 13.0_f32;
-    let gap = 7.0_f32;
-    let pad = Vec2::new(13.0, 7.0);
-    let total = Vec2::new(
-        pad.x * 2.0 + icon_sz + gap + galley.size().x,
-        34.0,
-    );
+    let icon_sz = (font_size - 1.0).max(10.0);
+    let gap = 5.0_f32;
+    let total = Vec2::new(pad.x * 2.0 + icon_sz + gap + galley.size().x, height);
     let (rect, resp) = ui.allocate_exact_size(total, egui::Sense::click());
     let hover_t = ui.ctx().animate_bool_responsive(resp.id, resp.hovered());
     let draw_rect = rect.translate(Vec2::new(0.0, -1.0 * hover_t));
     // Subtle drop shadow under button (grows slightly on hover)
     ui.painter().rect_filled(
-        draw_rect.translate(Vec2::new(0.0, 2.0 + hover_t)),
-        CornerRadius::same(8),
-        Color32::from_rgba_unmultiplied(24, 34, 48, (22.0 + 14.0 * hover_t) as u8),
+        draw_rect.translate(Vec2::new(0.0, 1.5 + hover_t)),
+        CornerRadius::same(radius as u8),
+        Color32::from_rgba_unmultiplied(24, 34, 48, (18.0 + 12.0 * hover_t) as u8),
     );
     let bg = if hover_t > 0.01 {
         Color32::from_rgb(
@@ -211,7 +231,7 @@ pub fn icon_button(
     } else {
         fill
     };
-    ui.painter().rect_filled(draw_rect, CornerRadius::same(8), bg);
+    ui.painter().rect_filled(draw_rect, CornerRadius::same(radius as u8), bg);
 
     let icon_rect = Rect::from_center_size(
         Pos2::new(draw_rect.left() + pad.x + icon_sz * 0.5, draw_rect.center().y),

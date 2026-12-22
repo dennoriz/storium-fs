@@ -58,11 +58,24 @@ pub enum DiffKind {
 
 impl DiffKind {
     pub fn label(&self) -> &'static str {
-        match self {
-            DiffKind::Added => "added",
-            DiffKind::Removed => "removed",
-            DiffKind::Grown => "grown",
-            DiffKind::Shrunk => "shrunk",
+        self.label_lang("en")
+    }
+
+    pub fn label_lang(&self, lang: &str) -> &'static str {
+        if lang == "id_gaul" {
+            match self {
+                DiffKind::Added => "ditambah",
+                DiffKind::Removed => "dihapus",
+                DiffKind::Grown => "membengkak",
+                DiffKind::Shrunk => "menyusut",
+            }
+        } else {
+            match self {
+                DiffKind::Added => "added",
+                DiffKind::Removed => "removed",
+                DiffKind::Grown => "grown",
+                DiffKind::Shrunk => "shrunk",
+            }
         }
     }
 }
@@ -94,6 +107,8 @@ pub struct LogSummary {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AppSettings {
     pub dark_mode: bool,
+    #[serde(default = "default_lang")]
+    pub language: String,
     pub binary_units: bool,
     pub confirm_recycle_bin: bool,
     pub show_count_col: bool,
@@ -104,12 +119,19 @@ pub struct AppSettings {
     pub treemap_max_tiles: usize,
     pub skip_symlinks: bool,
     pub exclude_patterns: String,
+    #[serde(default)]
+    pub onboarding_done: bool,
+}
+
+fn default_lang() -> String {
+    "en".to_string()
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
             dark_mode: false,
+            language: default_lang(),
             binary_units: true,
             confirm_recycle_bin: true,
             show_count_col: true,
@@ -120,8 +142,82 @@ impl Default for AppSettings {
             treemap_max_tiles: 36,
             skip_symlinks: true,
             exclude_patterns: String::new(),
+            onboarding_done: false,
         }
     }
+}
+
+#[derive(Clone, Debug)]
+pub struct DriveInfo {
+    pub path: String,
+    pub total_bytes: u64,
+    pub free_bytes: u64,
+}
+
+impl DriveInfo {
+    pub fn used_bytes(&self) -> u64 {
+        self.total_bytes.saturating_sub(self.free_bytes)
+    }
+
+    pub fn used_fraction(&self) -> f32 {
+        if self.total_bytes == 0 {
+            0.0
+        } else {
+            (self.used_bytes() as f64 / self.total_bytes as f64) as f32
+        }
+    }
+
+    pub fn health_label(&self) -> &'static str {
+        self.health_label_lang("en")
+    }
+
+    pub fn health_label_lang(&self, lang: &str) -> &'static str {
+        let used = self.used_fraction();
+        if lang == "id_gaul" {
+            if used >= 0.90 {
+                "Kritis nih"
+            } else if used >= 0.75 {
+                "Mulai penuh"
+            } else {
+                "Aman jaya"
+            }
+        } else if used >= 0.90 {
+            "Low space"
+        } else if used >= 0.75 {
+            "Getting full"
+        } else {
+            "Healthy"
+        }
+    }
+}
+
+#[cfg(windows)]
+pub fn query_drive_space(root: &str) -> Option<(u64, u64)> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    unsafe extern "system" {
+        fn GetDiskFreeSpaceExW(
+            lpDirectoryName: *const u16,
+            lpFreeBytesAvailableToCaller: *mut u64,
+            lpTotalNumberOfBytes: *mut u64,
+            lpTotalNumberOfFreeBytes: *mut u64,
+        ) -> i32;
+    }
+    let wide: Vec<u16> = OsStr::new(root).encode_wide().chain(std::iter::once(0)).collect();
+    let mut avail: u64 = 0;
+    let mut total: u64 = 0;
+    let mut free: u64 = 0;
+    let ok = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut avail, &mut total, &mut free) };
+    if ok != 0 && total > 0 {
+        Some((total, avail))
+    } else {
+        None
+    }
+}
+
+#[cfg(not(windows))]
+pub fn query_drive_space(_root: &str) -> Option<(u64, u64)> {
+    None
 }
 
 pub fn format_bytes(bytes: u64) -> String {

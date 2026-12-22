@@ -3,6 +3,7 @@
 mod app;
 mod icons;
 mod model;
+mod safety;
 mod scanner;
 mod snapshot;
 mod treemap;
@@ -36,13 +37,17 @@ fn main() -> eframe::Result {
         .map(|w| PathBuf::from(&w[1]));
     let auto_save_snapshot = args.iter().any(|a| a == "--save-snapshot");
 
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("Storium")
+        .with_decorations(false)
+        .with_inner_size([1160.0, 690.0])
+        .with_min_inner_size([900.0, 540.0]);
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../assets/storium.png")) {
+        viewport = viewport.with_icon(std::sync::Arc::new(icon));
+    }
+
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Storium")
-            .with_decorations(false)
-            .with_transparent(true)
-            .with_inner_size([1264.0, 804.0])
-            .with_min_inner_size([980.0, 660.0]),
+        viewport,
         ..Default::default()
     };
 
@@ -50,6 +55,7 @@ fn main() -> eframe::Result {
         "Storium",
         options,
         Box::new(move |cc| {
+            apply_dwm_shadow(cc);
             Ok(Box::new(StoriumApp::with_options(
                 initial_path,
                 initial_page,
@@ -62,3 +68,51 @@ fn main() -> eframe::Result {
         }),
     )
 }
+
+#[cfg(windows)]
+fn apply_dwm_shadow(cc: &eframe::CreationContext<'_>) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    #[repr(C)]
+    struct Margins {
+        cx_left_width: i32,
+        cx_right_width: i32,
+        cy_top_height: i32,
+        cy_bottom_height: i32,
+    }
+
+    #[link(name = "dwmapi")]
+    unsafe extern "system" {
+        fn DwmExtendFrameIntoClientArea(hwnd: isize, p_mar_inset: *const Margins) -> i32;
+        fn DwmSetWindowAttribute(
+            hwnd: isize,
+            dw_attribute: u32,
+            pv_attribute: *const u32,
+            cb_attribute: u32,
+        ) -> i32;
+    }
+
+    if let Ok(handle) = cc.window_handle() {
+        if let RawWindowHandle::Win32(win32) = handle.as_raw() {
+            let hwnd = win32.hwnd.get() as isize;
+            // DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2
+            let corner_pref: u32 = 2;
+            // DWMWA_NCRENDERING_POLICY = 2, DWMNCRP_ENABLED = 2
+            let ncrp: u32 = 2;
+            let margins = Margins {
+                cx_left_width: 1,
+                cx_right_width: 1,
+                cy_top_height: 1,
+                cy_bottom_height: 1,
+            };
+            unsafe {
+                DwmSetWindowAttribute(hwnd, 2, &ncrp, std::mem::size_of::<u32>() as u32);
+                DwmSetWindowAttribute(hwnd, 33, &corner_pref, std::mem::size_of::<u32>() as u32);
+                DwmExtendFrameIntoClientArea(hwnd, &margins);
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn apply_dwm_shadow(_cc: &eframe::CreationContext<'_>) {}

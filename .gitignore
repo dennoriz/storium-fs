@@ -1,1 +1,4 @@
 /target
+/dist
+/installer-ui/target
+/installer-ui/assets/storium.zlib
